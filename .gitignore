@@ -1,0 +1,14 @@
+# data is fetched by scripts/fetch_data.R from pinned upstream commits — never committed (CC BY-NC-SA, ~200 MB)
+data/raw/
+data/processed/
+*.parquet
+*.rds
+.Rproj.user/
+.Rhistory
+.RData
+.quarto/
+docs/.quarto/
+/_site/
+renv/library/
+renv/staging/
+.DS_Store
