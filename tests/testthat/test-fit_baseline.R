@@ -4,7 +4,7 @@ testthat::test_that("fit baseline helpers smoke-test on fixture-shaped points", 
   source(here::here("R", "split.R"))
   source(here::here("R", "fit_baseline.R"))
 
-  points <- build_points(here::here("tests", "fixtures")) |>
+  points <- build_points(here::here("tests", "fixtures"), report_dir = tempdir()) |>
     dplyr::mutate(
       p1_wins_match = as.integer(dplyr::row_number() %% 3L != 0L),
       best_of = dplyr::if_else(dplyr::row_number() <= 10L, 5L, .data$best_of),

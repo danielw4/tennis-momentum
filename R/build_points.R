@@ -20,7 +20,7 @@ point_columns <- c(
 #'
 #' @param raw_dir Root raw-data directory, an MCP directory, or a test fixture directory.
 #' @return A tibble with the exact Phase A point-level column set.
-build_points <- function(raw_dir) {
+build_points <- function(raw_dir, report_dir = here::here("reports")) {
   started_at <- Sys.time()
   message("[build_points] reading raw MCP files")
 
@@ -149,7 +149,8 @@ build_points <- function(raw_dir) {
     final_n = nrow(result),
     drops = all_drops,
     duplicate_match_ids = duplicate_match_ids,
-    match_parse_issues = match_parse_issues
+    match_parse_issues = match_parse_issues,
+    report_dir = report_dir
   )
 
   message("[build_points] final rows: ", nrow(result))
@@ -450,8 +451,8 @@ advance_game_points_fast <- function(a, b) {
 #' @param drops Dropped match reasons.
 #' @param duplicate_match_ids Duplicate match ids from matches file.
 #' @return Writes `reports/build_report.md`.
-write_build_report <- function(raw_n, parsed_n, after_date_n, final_n, drops, duplicate_match_ids, match_parse_issues = 0L) {
-  fs::dir_create(here::here("reports"))
+write_build_report <- function(raw_n, parsed_n, after_date_n, final_n, drops, duplicate_match_ids, match_parse_issues = 0L, report_dir = here::here("reports")) {
+  fs::dir_create(report_dir)
   drop_counts <- drops |> count(.data$reason, name = "matches")
   nonstandard_tournaments <- drops |>
     filter(.data$reason == "non-standard set format") |>
@@ -488,7 +489,7 @@ write_build_report <- function(raw_n, parsed_n, after_date_n, final_n, drops, du
     }
   )
 
-  writeLines(lines, here::here("reports", "build_report.md"))
+  writeLines(lines, file.path(report_dir, "build_report.md"))
 }
 
 #' MCP Point Column Types
