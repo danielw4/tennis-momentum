@@ -17,7 +17,7 @@ Positive delta means LR-momentum improves over LR-baseline.
 
 ## Decision
 
-Validation pre-check momentum_declared = FALSE using (delta_logloss >= 0.002) & (ci_lower > 0).
+FINAL (test set, 2024+) momentum_declared = FALSE using (delta_logloss >= 0.002) & (ci_lower > 0).
 
 ## Descriptive Breakdowns
 

@@ -423,7 +423,7 @@ write_phase_b_metrics_md <- function(
     "## Decision",
     "",
     paste0(
-      "Validation pre-check momentum_declared = ", decision$momentum_declared,
+      if (identical(Sys.getenv("TENNIS_FINAL"), "1")) "FINAL (test set, 2024+) momentum_declared = " else "Validation pre-check momentum_declared = ", decision$momentum_declared,
       " using (delta_logloss >= 0.002) & (ci_lower > 0)."
     ),
     "",

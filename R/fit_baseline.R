@@ -62,7 +62,7 @@ run_fit_baseline <- function() {
   metrics <- evaluate_split(valid, "valid", lr_model, priors_model)
   if (identical(Sys.getenv("TENNIS_FINAL"), "1")) {
     test_metrics <- evaluate_split(test, "test", lr_model, priors_model)
-    write_metrics_md(test_metrics, here::here("reports", "metrics_test.md"), title = "Phase A Test Metrics")
+    write_metrics_md(test_metrics, here::here("reports", "metrics_test_phaseA.md"), title = "Phase A Test Metrics")
   }
   saveRDS(slim_glm(lr_model), here::here("data", "processed", "lr_baseline.rds"))
 
