@@ -1,0 +1,263 @@
+---
+title: "Does momentum exist in men's tennis?"
+subtitle: "A point-level win-probability model on 852,000 charted points, and a pre-registered test of whether recent points predict the next one"
+author: "Daniel Q. Wu"
+date: last-modified
+---
+
+```{r setup}
+suppressPackageStartupMessages({
+  library(dplyr); library(readr); library(stringr); library(tidyr); library(purrr)
+  library(ggplot2); library(ggiraph); library(gt); library(arrow); library(here)
+})
+theme_set(theme_minimal(base_family = "Helvetica", base_size = 12) +
+  theme(panel.grid.minor = element_blank(), plot.title.position = "plot"))
+ACCENT <- "#c8102e"; INK <- "#1a1a1a"; GREY <- "#9a9a9a"
+
+# --- read the frozen numbers straight from the committed reports -----------------
+read_md_tables <- function(path) {
+  lines <- read_lines(path)
+  heads <- which(str_starts(lines, "## "))
+  if (length(heads) == 0) heads <- 1L
+  map(seq_along(heads), function(i) {
+    from <- heads[i]; to <- if (i < length(heads)) heads[i + 1] - 1 else length(lines)
+    tbl <- lines[from:to][str_starts(lines[from:to], "\\|")]
+    tbl <- tbl[!str_detect(tbl, "^\\|[-:| ]+\\|$")]
+    if (length(tbl) < 2) return(NULL)
+    read_delim(I(tbl), delim = "|", trim_ws = TRUE, show_col_types = FALSE) |>
+      select(-1, -last_col())
+  }) |> set_names(str_remove(lines[heads], "^## "))
+}
+valid_md <- read_md_tables(here("reports", "metrics_phaseB.md"))
+test_md  <- read_md_tables(here("reports", "metrics_test.md"))
+phaseA_valid <- read_md_tables(here("reports", "metrics_phaseA.md"))[[1]]
+phaseA_test  <- read_md_tables(here("reports", "metrics_test_phaseA.md"))[[1]]
+build <- read_lines(here("reports", "build_report.md"))
+n_points  <- as.integer(str_extract(build[str_detect(build, "Final point rows")], "\\d+"))
+join      <- read_lines(here("reports", "join_report.md"))
+n_matches <- as.integer(str_extract(join[str_detect(join, "^- Matches:")], "\\d+"))
+join_rate <- as.numeric(str_extract(join[str_detect(join, "Both-player join rate")], "0\\.\\d+"))
+
+delta_test  <- test_md[["Log-Loss Delta"]]
+delta_valid <- valid_md[["Log-Loss Delta"]]
+n_test  <- test_md[["Metrics"]]$n[1]
+n_valid <- valid_md[["Metrics"]]$n[1]
+fmt <- function(x, d = 4) formatC(x, format = "f", digits = d)
+```
+
+::: {.verdict}
+<p class="big">No. Once you know the score and who the players are, the last few points tell you nothing more about who wins.</p>
+Adding momentum features to a win-probability model changed held-out log-loss by **`r fmt(delta_test$delta_logloss, 5)`** on `r format(n_test, big.mark = ",")` test points from 2024–2026 (bootstrap 95% CI `r fmt(delta_test$ci_lower, 4)` to `r fmt(delta_test$ci_upper, 4)`). The pre-registered bar was an improvement of at least 0.002 with the whole interval above zero. The result on the 2023 validation season was the same.
+
+:::
+
+```{r stats, results="asis"}
+cat(sprintf('<div class="stat-row">
+<div class="stat"><div class="n">%s</div><div class="l">charted points</div></div>
+<div class="stat"><div class="n">%s</div><div class="l">men&rsquo;s matches, 2011&ndash;2026</div></div>
+<div class="stat"><div class="n">%s</div><div class="l">test log-loss, baseline model</div></div>
+<div class="stat"><div class="n">%s</div><div class="l">change from momentum</div></div>
+</div>', format(n_points, big.mark = ","), format(n_matches, big.mark = ","),
+  fmt(phaseA_test$log_loss[phaseA_test$model == "lr_baseline"], 3), fmt(delta_test$delta_logloss, 5)))
+```
+
+## The question
+
+Commentators talk about momentum constantly: a player "has the momentum" after a break, or "swings the match" by winning a tight tiebreak. The claim has a testable form. If momentum is real, then *given the current score and the pre-match strength of both players*, the recent run of points should carry extra information about who wins the match. If it is not, recent points are already fully priced into the score.
+
+That "given the score" clause is the whole difficulty. Winning the last five points usually means you are also ahead on the scoreboard, and being ahead obviously predicts winning. A fair test needs a strong baseline that already knows the score, so momentum has to earn its place on top.
+
+The test was **pre-registered** in [`SPEC.md`](https://github.com/danielw4/tennis-momentum/blob/main/SPEC.md) before any model was fit: the features, the split, the metric, and the exact rule for declaring momentum present. The 2024+ test set was scored once, after every modelling choice was frozen on the 2023 validation season.
+
+## The baseline: a win-probability model that knows the score
+
+Each of the `r format(n_points, big.mark = ",")` points is a row: sets, games and points for both players *before* the point is played, who is serving, the format (best of 3 or 5), and pre-match strength priors joined from each player's previous 52 weeks — ranking, ranking points, and serve/return points won. Priors come strictly from *before the tournament started*, so a player's performance in the match being predicted never leaks into the features.
+
+Two baselines were built:
+
+- **Markov model** — O'Malley's (2008) closed-form probability of winning the match from any score state, driven only by each player's serve-point win probability. No fitting; pure tennis arithmetic.
+- **Logistic regression** — score state, priors, and the Markov probability as one input. This is the model momentum has to beat.
+
+```{r baseline-table}
+bind_rows(mutate(phaseA_valid, split = "validation (2023)"), mutate(phaseA_test, split = "test (2024–26)")) |>
+  mutate(model = recode(model, naive = "Naive (always 50%)", priors_only = "Pre-match priors only",
+                        markov = "Markov (O'Malley 2008)", lr_baseline = "Logistic regression (baseline)")) |>
+  select(split, model, log_loss, brier, accuracy, n) |>
+  gt(groupname_col = "split") |>
+  fmt_number(c(log_loss, brier), decimals = 3) |>
+  fmt_percent(accuracy, decimals = 1) |>
+  fmt_integer(n) |>
+  cols_label(model = "", log_loss = "Log-loss ↓", brier = "Brier ↓", accuracy = "Accuracy", n = "Points") |>
+  tab_style(style = cell_text(weight = "bold"), locations = cells_body(rows = str_detect(model, "baseline"))) |>
+  opt_table_font(font = c("Helvetica Neue", "Helvetica", "Arial", "sans-serif")) |>
+  tab_options(table.font.size = px(14), table.width = pct(100))
+```
+
+The ordering is the sanity check: knowing the score (Markov) beats knowing only the players (priors), and the fitted model beats pure theory. Accuracy is a blunt instrument here — a point at 5–0 in the fifth set is easy — which is why log-loss is the primary metric.
+
+## Watch the model think
+
+Pick a match. The line is the baseline model's probability that the player listed first wins the match, updated after every point. The step changes are what a scoreboard already tells you; the question is whether anything is left over.
+
+```{r showcase-data}
+preds <- read_parquet(here("data", "processed", "valid_predictions.parquet"))
+showcase <- c(
+  "20230716-M-Wimbledon-F-Novak_Djokovic-Carlos_Alcaraz",
+  "20230119-M-Australian_Open-R64-Andy_Murray-Thanasi_Kokkinakis",
+  "20231126-M-Davis_Cup_Finals-SF-Novak_Djokovic-Jannik_Sinner",
+  "20230820-M-Cincinnati_Masters-F-Novak_Djokovic-Carlos_Alcaraz",
+  "20230401-M-Miami_Masters-SF-Jannik_Sinner-Carlos_Alcaraz",
+  "20230601-M-Roland_Garros-R64-Jannik_Sinner-Daniel_Altmaier",
+  "20230410-M-Monte_Carlo_Masters-R64-Botic_Van_De_Zandschulp-Marton_Fucsovics"
+)
+traj <- preds |>
+  filter(match_id %in% showcase) |>
+  arrange(match_id, pt) |>
+  group_by(match_id) |>
+  mutate(label = sprintf("%s — %s, %s %s", str_replace_all(tournament, "_", " "), format(as.Date(date), "%Y"),
+                         p1, paste0("vs ", p2, if_else(first(p1_wins_match) == 1L, " (P1 won)", " (P2 won)"))),
+         pt_idx = row_number()) |>
+  ungroup() |>
+  select(match_id, label, pt_idx, prob_baseline, prob_momentum, p1, p2)
+ojs_define(traj_raw = traj)
+```
+
+```{ojs}
+//| echo: false
+traj = transpose(traj_raw)
+labels = Array.from(new Set(traj.map(d => d.label)))
+viewof pick = Inputs.select(labels, {label: "Match", value: labels[0]})
+sel = traj.filter(d => d.label === pick)
+Plot.plot({
+  height: 340, marginLeft: 48, marginRight: 20,
+  style: {fontFamily: "Helvetica, Arial, sans-serif", fontSize: "12px"},
+  x: {label: "Point number →", grid: false},
+  y: {domain: [0, 1], label: `P(${sel[0].p1} wins match)`, tickFormat: d => `${Math.round(d*100)}%`, grid: true},
+  marks: [
+    Plot.ruleY([0.5], {stroke: "#bbb", strokeDasharray: "4,4"}),
+    Plot.areaY(sel, {x: "pt_idx", y1: 0.5, y2: "prob_baseline", fill: "#c8102e", fillOpacity: 0.12}),
+    Plot.lineY(sel, {x: "pt_idx", y: "prob_baseline", stroke: "#c8102e", strokeWidth: 1.8}),
+    Plot.lineY(sel, {x: "pt_idx", y: "prob_momentum", stroke: "#1a1a1a", strokeWidth: 1, strokeOpacity: 0.55}),
+    Plot.tip(sel, Plot.pointerX({x: "pt_idx", y: "prob_baseline",
+      title: d => `Point ${d.pt_idx}\nBaseline: ${(d.prob_baseline*100).toFixed(1)}%\nWith momentum: ${(d.prob_momentum*100).toFixed(1)}%`}))
+  ]
+})
+```
+
+<p class="figure-caption">Red: baseline model. Thin black: the same model with momentum features added. If momentum mattered, the two lines would separate after runs of points — they don't. The two-sets-down Murray–Kokkinakis comeback is a good place to look.</p>
+
+## The momentum test
+
+Five features were added, each computed only from points *earlier* in the same match: the share of the last 1, 3 and 5 points won; whether the previous game was a service break; and who won the most recent set. Both models were fit on 2011–2022 and compared on identical rows. Uncertainty comes from a block bootstrap that resamples whole matches (points within a match are not independent), 1,000 times.
+
+```{r forest}
+mk <- function(md, split) {
+  bind_rows(
+    md[["Log-Loss Delta"]] |> transmute(group = "All matches", delta_logloss, ci_lower, ci_upper),
+    md[["Descriptive Breakdowns"]] |>
+      transmute(group = case_when(group_type == "best_of" ~ paste0("Best of ", group), TRUE ~ as.character(group)),
+                delta_logloss, ci_lower, ci_upper)
+  ) |> mutate(split = split)
+}
+forest <- bind_rows(mk(valid_md, "Validation (2023)"), mk(test_md, "Test (2024–26)")) |>
+  mutate(group = factor(group, levels = rev(c("All matches", "Best of 3", "Best of 5", "Hard", "Clay", "Grass"))),
+         split = factor(split, levels = c("Validation (2023)", "Test (2024–26)")),
+         tip = sprintf("%s · %s\nΔ log-loss = %+.5f\n95%% CI [%+.4f, %+.4f]", group, split, delta_logloss, ci_lower, ci_upper))
+g <- ggplot(forest, aes(y = group, x = delta_logloss, colour = split)) +
+  annotate("rect", xmin = 0.002, xmax = Inf, ymin = -Inf, ymax = Inf, fill = ACCENT, alpha = 0.06) +
+  geom_vline(xintercept = 0, colour = GREY) +
+  geom_vline(xintercept = 0.002, colour = ACCENT, linetype = "dashed") +
+  geom_errorbarh(aes(xmin = ci_lower, xmax = ci_upper), height = 0.25, position = position_dodge(width = 0.6)) +
+  geom_point_interactive(aes(tooltip = tip, data_id = tip), size = 2.8, position = position_dodge(width = 0.6)) +
+  annotate("text", x = 0.0021, y = 6.45, label = "pre-registered bar (+0.002)", hjust = 0, size = 3.2, colour = ACCENT, family = "Helvetica") +
+  scale_colour_manual(values = c(GREY, INK), name = NULL) +
+  scale_x_continuous(labels = function(x) sprintf("%+.3f", x)) +
+  labs(x = "Improvement in log-loss from adding momentum features (positive = helps)", y = NULL) +
+  theme(legend.position = "top")
+girafe(ggobj = g, width_svg = 8, height_svg = 4.6,
+       options = list(opts_hover(css = "stroke-width:2;"), opts_tooltip(css = "background:#1a1a1a;color:#fff;padding:6px 8px;border-radius:3px;font-family:Helvetica;font-size:12px;white-space:pre;")))
+```
+
+Every interval crosses zero, on both seasons and in every subgroup. Nothing approaches the +0.002 bar. Grass in the test years is the closest thing to a signal — and its interval still includes zero comfortably.
+
+```{r boot-hist}
+boot <- read_parquet(here("data", "processed", "bootstrap_phaseB.parquet"))
+ggplot(boot, aes(delta)) +
+  geom_histogram(bins = 50, fill = GREY, colour = "white") +
+  geom_vline(xintercept = 0, colour = INK) +
+  geom_vline(xintercept = 0.002, colour = ACCENT, linetype = "dashed") +
+  annotate("text", x = 0.002, y = Inf, label = " +0.002 bar", hjust = 0, vjust = 1.5, colour = ACCENT, size = 3.2, family = "Helvetica") +
+  scale_x_continuous(labels = function(x) sprintf("%+.3f", x)) +
+  labs(x = "Δ log-loss across 1,000 match-level bootstrap resamples (validation season)", y = "resamples")
+```
+
+### "But the coefficients are significant"
+
+They are — and that is the point of pre-registering a *predictive* criterion rather than a p-value.
+
+```{r coef-table}
+test_md[["Momentum Coefficients"]] |>
+  filter(!str_detect(term, "momentum_na_[35]")) |>
+  mutate(term = recode(term, won_last_1 = "Share of last 1 point won", won_last_3 = "Share of last 3 points won",
+                       won_last_5 = "Share of last 5 points won", momentum_na_1 = "First point of match (indicator)",
+                       just_broke = "Previous game was a break (+1 P1 / −1 P2)", won_prev_set = "Won previous set (+1 P1 / −1 P2)")) |>
+  gt() |>
+  fmt_number(c(estimate, std_error), decimals = 3) |>
+  fmt_number(z, decimals = 1) |>
+  cols_label(term = "Momentum feature", estimate = "Log-odds", std_error = "SE", z = "z") |>
+  opt_table_font(font = c("Helvetica Neue", "Helvetica", "Arial", "sans-serif")) |>
+  tab_options(table.font.size = px(14), table.width = pct(100))
+```
+
+With half a million training points, tiny effects are "significant" at any conventional level. `won_prev_set` has a z-statistic of 12 and moves the log-odds by 0.09 — roughly two percentage points of win probability at a coin-flip score — yet the model that has it predicts no better than the one that doesn't, because the score state already carries that information. The sign on `won_last_3` is even *negative*: conditional on the score, having just won several points slightly lowers your chances, which is what you'd expect from regression to the mean rather than from a hot hand.
+
+## Calibration
+
+Both models say what they mean: when the baseline says 70%, the first-listed player wins about 70% of the time. The momentum curve sits on top of the baseline curve.
+
+```{r calibration}
+cal <- preds |>
+  select(p1_wins_match, Baseline = prob_baseline, `With momentum` = prob_momentum) |>
+  pivot_longer(-p1_wins_match, names_to = "model", values_to = "prob") |>
+  mutate(bin = cut(prob, breaks = seq(0, 1, 0.1), include.lowest = TRUE)) |>
+  group_by(model, bin) |>
+  summarise(pred = mean(prob), obs = mean(p1_wins_match), n = n(), .groups = "drop") |>
+  mutate(tip = sprintf("%s\npredicted %.1f%% · observed %.1f%%\nn = %s", model, 100 * pred, 100 * obs, format(n, big.mark = ",")))
+g <- ggplot(cal, aes(pred, obs, colour = model)) +
+  geom_abline(slope = 1, intercept = 0, colour = GREY, linetype = "dashed") +
+  geom_line(aes(group = model), linewidth = 0.8) +
+  geom_point_interactive(aes(tooltip = tip, data_id = tip, size = n), alpha = 0.9) +
+  scale_colour_manual(values = c(ACCENT, INK), name = NULL) +
+  scale_size(range = c(1.5, 6), guide = "none") +
+  scale_x_continuous(labels = scales::percent) + scale_y_continuous(labels = scales::percent) +
+  coord_equal() +
+  labs(x = "Mean predicted probability (validation season)", y = "Observed win rate") +
+  theme(legend.position = "top")
+girafe(ggobj = g, width_svg = 6, height_svg = 6,
+       options = list(opts_tooltip(css = "background:#1a1a1a;color:#fff;padding:6px 8px;border-radius:3px;font-family:Helvetica;font-size:12px;white-space:pre;")))
+```
+
+## What this does and doesn't show
+
+**It shows** that in charted men's professional matches, a well-specified score-state model leaves no room for short-run momentum to improve match-outcome prediction. It says nothing about *feel*, confidence, or crowd energy — only that whatever those are, they don't show up as extra predictive signal on top of the scoreboard.
+
+**Limitations, stated up front in the spec:**
+
+- **Selection bias.** The Match Charting Project is crowd-charted, so famous players and late rounds are over-represented. Conclusions are about charted matches; the temporal split still gives an honest forecasting test within that population.
+- **Priors are coarse.** Rank and 52-week serve/return rates are joined for `r sprintf("%.1f%%", 100 * join_rate)` of matches; the rest carry a missing indicator. Better priors (surface-specific Elo, head-to-head) would strengthen the baseline, which would make momentum's job harder, not easier.
+- **Simplifications in the Markov model.** All sets are treated as tiebreak sets at 6–6, including pre-2019 advantage final sets. This affects only the theory baseline, not the logistic model's data.
+- **Momentum was operationalised five ways.** A different definition (e.g. within-set runs, or momentum measured in games) could behave differently. The five here are the ones commentators actually invoke.
+
+## Reproduce it
+
+```r
+renv::restore()
+source("scripts/fetch_data.R")      # pinned upstream CSVs -> data/raw/ (never committed)
+source("scripts/run_phaseA.R")      # point table, priors, Markov + LR baselines   (~3 min)
+source("scripts/run_phaseB.R")      # momentum features, bootstrap, decision       (~20 s)
+testthat::test_dir("tests/testthat")   # 69 tests at the model seams
+```
+
+Set `TENNIS_FINAL=1` to score the 2024+ test set; it was run exactly once for this page. Source, spec, and every reported number: [github.com/danielw4/tennis-momentum](https://github.com/danielw4/tennis-momentum).
+
+Data: [Tennis Abstract Match Charting Project](https://github.com/JeffSackmann/tennis_MatchChartingProject) (points) and [TML-Database](https://github.com/Tennismylife/TML-Database) (rankings), both CC BY-NC-SA 4.0, pinned by commit in the spec. Method reference: O'Malley, A. J. (2008), "Probability formulas and statistical analysis in tennis", *Journal of Quantitative Analysis in Sports* 4(2).

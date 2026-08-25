@@ -2,13 +2,24 @@ project:
   type: website
   output-dir: docs
   render:
-    - reports/index.qmd
+    - index.qmd
+  post-render: scripts/strip_bundled_fonts.sh
 website:
   title: "tennis-momentum"
+  navbar: false
+  page-footer: "Daniel Q. Wu · 2026 · Data: Tennis Abstract Match Charting Project & TML-Database (CC BY-NC-SA 4.0)"
 format:
   html:
-    theme: cosmo
+    theme: [cosmo, styles.scss]
+    mainfont: Georgia
+    sansfont: "Helvetica Neue"
+    monofont: Menlo
     toc: true
+    toc-depth: 2
+    toc-location: left
+    code-fold: true
+    fig-width: 8
+    fig-height: 4.5
     embed-resources: false
 execute:
   echo: false

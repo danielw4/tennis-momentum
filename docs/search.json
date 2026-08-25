@@ -1,0 +1,58 @@
+[
+  {
+    "objectID": "index.html",
+    "href": "index.html",
+    "title": "Does momentum exist in men’s tennis?",
+    "section": "",
+    "text": "No. Once you know the score and who the players are, the last few points tell you nothing more about who wins.\n\nAdding momentum features to a win-probability model changed held-out log-loss by 0.00007 on 232,639 test points from 2024–2026 (bootstrap 95% CI -0.0005 to 0.0007). The pre-registered bar was an improvement of at least 0.002 with the whole interval above zero. The result on the 2023 validation season was the same."
+  },
+  {
+    "objectID": "index.html#the-question",
+    "href": "index.html#the-question",
+    "title": "Does momentum exist in men’s tennis?",
+    "section": "The question",
+    "text": "The question\nCommentators talk about momentum constantly: a player “has the momentum” after a break, or “swings the match” by winning a tight tiebreak. The claim has a testable form. If momentum is real, then given the current score and the pre-match strength of both players, the recent run of points should carry extra information about who wins the match. If it is not, recent points are already fully priced into the score.\nThat “given the score” clause is the whole difficulty. Winning the last five points usually means you are also ahead on the scoreboard, and being ahead obviously predicts winning. A fair test needs a strong baseline that already knows the score, so momentum has to earn its place on top.\nThe test was pre-registered in SPEC.md before any model was fit: the features, the split, the metric, and the exact rule for declaring momentum present. The 2024+ test set was scored once, after every modelling choice was frozen on the 2023 validation season."
+  },
+  {
+    "objectID": "index.html#the-baseline-a-win-probability-model-that-knows-the-score",
+    "href": "index.html#the-baseline-a-win-probability-model-that-knows-the-score",
+    "title": "Does momentum exist in men’s tennis?",
+    "section": "The baseline: a win-probability model that knows the score",
+    "text": "The baseline: a win-probability model that knows the score\nEach of the 852,160 points is a row: sets, games and points for both players before the point is played, who is serving, the format (best of 3 or 5), and pre-match strength priors joined from each player’s previous 52 weeks — ranking, ranking points, and serve/return points won. Priors come strictly from before the tournament started, so a player’s performance in the match being predicted never leaks into the features.\nTwo baselines were built:\n\nMarkov model — O’Malley’s (2008) closed-form probability of winning the match from any score state, driven only by each player’s serve-point win probability. No fitting; pure tennis arithmetic.\nLogistic regression — score state, priors, and the Markov probability as one input. This is the model momentum has to beat.\n\n\n\n\n\n\n\n\n\n\nLog-loss ↓\nBrier ↓\nAccuracy\nPoints\n\n\n\n\nvalidation (2023)\n\n\nNaive (always 50%)\n0.693\n0.250\n52.5%\n99,670\n\n\nMarkov (O'Malley 2008)\n0.527\n0.178\n72.8%\n99,670\n\n\nPre-match priors only\n0.621\n0.216\n65.3%\n99,670\n\n\nLogistic regression (baseline)\n0.487\n0.163\n74.8%\n99,670\n\n\ntest (2024–26)\n\n\nNaive (always 50%)\n0.693\n0.250\n48.6%\n232,639\n\n\nMarkov (O'Malley 2008)\n0.498\n0.166\n74.9%\n232,639\n\n\nPre-match priors only\n0.610\n0.212\n66.2%\n232,639\n\n\nLogistic regression (baseline)\n0.465\n0.154\n77.1%\n232,639\n\n\n\n\n\n\n\nThe ordering is the sanity check: knowing the score (Markov) beats knowing only the players (priors), and the fitted model beats pure theory. Accuracy is a blunt instrument here — a point at 5–0 in the fifth set is easy — which is why log-loss is the primary metric."
+  },
+  {
+    "objectID": "index.html#watch-the-model-think",
+    "href": "index.html#watch-the-model-think",
+    "title": "Does momentum exist in men’s tennis?",
+    "section": "Watch the model think",
+    "text": "Watch the model think\nPick a match. The line is the baseline model’s probability that the player listed first wins the match, updated after every point. The step changes are what a scoreboard already tells you; the question is whether anything is left over.\n\n\nCode\ntraj = transpose(traj_raw)\nlabels = Array.from(new Set(traj.map(d =&gt; d.label)))\nviewof pick = Inputs.select(labels, {label: \"Match\", value: labels[0]})\nsel = traj.filter(d =&gt; d.label === pick)\nPlot.plot({\n  height: 340, marginLeft: 48, marginRight: 20,\n  style: {fontFamily: \"Helvetica, Arial, sans-serif\", fontSize: \"12px\"},\n  x: {label: \"Point number →\", grid: false},\n  y: {domain: [0, 1], label: `P(${sel[0].p1} wins match)`, tickFormat: d =&gt; `${Math.round(d*100)}%`, grid: true},\n  marks: [\n    Plot.ruleY([0.5], {stroke: \"#bbb\", strokeDasharray: \"4,4\"}),\n    Plot.areaY(sel, {x: \"pt_idx\", y1: 0.5, y2: \"prob_baseline\", fill: \"#c8102e\", fillOpacity: 0.12}),\n    Plot.lineY(sel, {x: \"pt_idx\", y: \"prob_baseline\", stroke: \"#c8102e\", strokeWidth: 1.8}),\n    Plot.lineY(sel, {x: \"pt_idx\", y: \"prob_momentum\", stroke: \"#1a1a1a\", strokeWidth: 1, strokeOpacity: 0.55}),\n    Plot.tip(sel, Plot.pointerX({x: \"pt_idx\", y: \"prob_baseline\",\n      title: d =&gt; `Point ${d.pt_idx}\\nBaseline: ${(d.prob_baseline*100).toFixed(1)}%\\nWith momentum: ${(d.prob_momentum*100).toFixed(1)}%`}))\n  ]\n})\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nRed: baseline model. Thin black: the same model with momentum features added. If momentum mattered, the two lines would separate after runs of points — they don’t. The two-sets-down Murray–Kokkinakis comeback is a good place to look."
+  },
+  {
+    "objectID": "index.html#the-momentum-test",
+    "href": "index.html#the-momentum-test",
+    "title": "Does momentum exist in men’s tennis?",
+    "section": "The momentum test",
+    "text": "The momentum test\nFive features were added, each computed only from points earlier in the same match: the share of the last 1, 3 and 5 points won; whether the previous game was a service break; and who won the most recent set. Both models were fit on 2011–2022 and compared on identical rows. Uncertainty comes from a block bootstrap that resamples whole matches (points within a match are not independent), 1,000 times.\n\n\n\n\n\n\nEvery interval crosses zero, on both seasons and in every subgroup. Nothing approaches the +0.002 bar. Grass in the test years is the closest thing to a signal — and its interval still includes zero comfortably.\n\n\n\n\n\n\n\n\n\n\n“But the coefficients are significant”\nThey are — and that is the point of pre-registering a predictive criterion rather than a p-value.\n\n\n\n\n\n\n\n\nMomentum feature\nLog-odds\nSE\nz\n\n\n\n\nShare of last 1 point won\n−0.013\n0.009\n−1.4\n\n\nShare of last 3 points won\n−0.090\n0.022\n−4.1\n\n\nShare of last 5 points won\n−0.015\n0.028\n−0.5\n\n\nFirst point of match (indicator)\n0.096\n0.039\n2.5\n\n\nPrevious game was a break (+1 P1 / −1 P2)\n0.078\n0.012\n6.4\n\n\nWon previous set (+1 P1 / −1 P2)\n0.089\n0.007\n12.2\n\n\n\n\n\n\n\nWith half a million training points, tiny effects are “significant” at any conventional level. won_prev_set has a z-statistic of 12 and moves the log-odds by 0.09 — roughly two percentage points of win probability at a coin-flip score — yet the model that has it predicts no better than the one that doesn’t, because the score state already carries that information. The sign on won_last_3 is even negative: conditional on the score, having just won several points slightly lowers your chances, which is what you’d expect from regression to the mean rather than from a hot hand."
+  },
+  {
+    "objectID": "index.html#calibration",
+    "href": "index.html#calibration",
+    "title": "Does momentum exist in men’s tennis?",
+    "section": "Calibration",
+    "text": "Calibration\nBoth models say what they mean: when the baseline says 70%, the first-listed player wins about 70% of the time. The momentum curve sits on top of the baseline curve."
+  },
+  {
+    "objectID": "index.html#what-this-does-and-doesnt-show",
+    "href": "index.html#what-this-does-and-doesnt-show",
+    "title": "Does momentum exist in men’s tennis?",
+    "section": "What this does and doesn’t show",
+    "text": "What this does and doesn’t show\nIt shows that in charted men’s professional matches, a well-specified score-state model leaves no room for short-run momentum to improve match-outcome prediction. It says nothing about feel, confidence, or crowd energy — only that whatever those are, they don’t show up as extra predictive signal on top of the scoreboard.\nLimitations, stated up front in the spec:\n\nSelection bias. The Match Charting Project is crowd-charted, so famous players and late rounds are over-represented. Conclusions are about charted matches; the temporal split still gives an honest forecasting test within that population.\nPriors are coarse. Rank and 52-week serve/return rates are joined for 95.8% of matches; the rest carry a missing indicator. Better priors (surface-specific Elo, head-to-head) would strengthen the baseline, which would make momentum’s job harder, not easier.\nSimplifications in the Markov model. All sets are treated as tiebreak sets at 6–6, including pre-2019 advantage final sets. This affects only the theory baseline, not the logistic model’s data.\nMomentum was operationalised five ways. A different definition (e.g. within-set runs, or momentum measured in games) could behave differently. The five here are the ones commentators actually invoke."
+  },
+  {
+    "objectID": "index.html#reproduce-it",
+    "href": "index.html#reproduce-it",
+    "title": "Does momentum exist in men’s tennis?",
+    "section": "Reproduce it",
+    "text": "Reproduce it\nrenv::restore()\nsource(\"scripts/fetch_data.R\")      # pinned upstream CSVs -&gt; data/raw/ (never committed)\nsource(\"scripts/run_phaseA.R\")      # point table, priors, Markov + LR baselines   (~3 min)\nsource(\"scripts/run_phaseB.R\")      # momentum features, bootstrap, decision       (~20 s)\ntestthat::test_dir(\"tests/testthat\")   # 69 tests at the model seams\nSet TENNIS_FINAL=1 to score the 2024+ test set; it was run exactly once for this page. Source, spec, and every reported number: github.com/danielw4/tennis-momentum.\nData: Tennis Abstract Match Charting Project (points) and TML-Database (rankings), both CC BY-NC-SA 4.0, pinned by commit in the spec. Method reference: O’Malley, A. J. (2008), “Probability formulas and statistical analysis in tennis”, Journal of Quantitative Analysis in Sports 4(2)."
+  }
+]

@@ -1,0 +1,14 @@
+/*-- scss:rules --*/
+:root { --accent: #c8102e; --ink: #1a1a1a; --muted: #666; }
+body { font-family: Georgia, "Times New Roman", serif; color: var(--ink); font-size: 1.05rem; line-height: 1.55; }
+h1, h2, h3, .navbar, .sidebar, table, .gt_table, figcaption, .callout { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
+h1.title { font-size: 2.4rem; font-weight: 700; letter-spacing: -0.01em; }
+.subtitle { color: var(--muted); font-size: 1.15rem; }
+h2 { margin-top: 2.6rem; border-bottom: 2px solid var(--ink); padding-bottom: .25rem; }
+.verdict { border-left: 6px solid var(--accent); padding: .9rem 1.2rem; margin: 1.6rem 0; background: #faf7f7; }
+.verdict .big { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 1.9rem; font-weight: 700; line-height: 1.2; margin: 0 0 .4rem; }
+.stat-row { display: flex; gap: 1.2rem; flex-wrap: wrap; margin: 1.2rem 0; }
+.stat { flex: 1 1 140px; border-top: 3px solid var(--ink); padding-top: .4rem; }
+.stat .n { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 1.7rem; font-weight: 700; }
+.stat .l { color: var(--muted); font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; }
+figcaption, .figure-caption { color: var(--muted); font-size: .85rem; }
