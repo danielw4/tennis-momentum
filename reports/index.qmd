@@ -1,0 +1,11 @@
+---
+title: "Does momentum exist in men's tennis?"
+subtitle: "smoke test — replaced by the real report"
+---
+
+```{r}
+library(ggplot2); library(ggiraph)
+d <- data.frame(x = 1:10, y = cumsum(rnorm(10)), tip = paste("point", 1:10))
+g <- ggplot(d, aes(x, y)) + geom_line() + geom_point_interactive(aes(tooltip = tip, data_id = x))
+girafe(ggobj = g)
+```

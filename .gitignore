@@ -7,9 +7,12 @@ data/processed/
 .Rhistory
 .RData
 .quarto/
-docs/.quarto/
+.quarto/
 /_site/
 renv/library/
 renv/local/
 renv/staging/
 .DS_Store
+
+/.quarto/
+**/*.quarto_ipynb

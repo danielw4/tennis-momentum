@@ -1,0 +1,16 @@
+project:
+  type: website
+  output-dir: docs
+  render:
+    - reports/index.qmd
+website:
+  title: "tennis-momentum"
+format:
+  html:
+    theme: cosmo
+    toc: true
+    embed-resources: false
+execute:
+  echo: false
+  warning: false
+  message: false

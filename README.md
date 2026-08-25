@@ -15,7 +15,7 @@ predict outcomes beyond score state and player strength.
 
 852,160 points across 5,280 matches (2011–2026) after documented drops ([`reports/build_report.md`](reports/build_report.md));
 95.8% of matches joined to pre-match rankings ([`reports/join_report.md`](reports/join_report.md)).
-The 2024+ test set has not been touched. Phase B (the momentum test itself) is next. See [`docs/SPEC.md`](docs/SPEC.md) for the full
+The 2024+ test set has not been touched. Phase B (the momentum test itself) is next. See [`SPEC.md`](SPEC.md) for the full
 pre-registered design, data pins, and decision rule.
 
 ## Reproduce
