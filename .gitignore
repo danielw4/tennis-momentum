@@ -10,5 +10,6 @@ data/processed/
 docs/.quarto/
 /_site/
 renv/library/
+renv/local/
 renv/staging/
 .DS_Store
