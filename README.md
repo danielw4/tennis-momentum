@@ -1,12 +1,12 @@
 # tennis-momentum
 
 Does momentum exist in men's professional tennis? A point-level win-probability model built in R on
-~1M charted points, used to test — under a pre-registered decision rule — whether recently won points
+~1M charted points, used to test (under a pre-registered decision rule) whether recently won points
 predict outcomes beyond score state and player strength.
 
 **Report:** <https://danielw4.github.io/tennis-momentum/> (interactive win-probability explorer, pre-registered test, calibration).
 
-**Answer: no.** On 232,639 held-out points from 2024–2026, adding momentum features (share of last 1/3/5 points won,
+**Answer: No.** On 232,639 held-out points from 2024–2026, adding momentum features (share of last 1/3/5 points won,
 previous game was a break, won previous set) to a score-state + player-strength logistic model changed log-loss by
 **+0.00007**, with a match-level bootstrap 95% CI of [−0.0005, +0.0007]. The pre-registered bar was ≥ +0.002 with the whole
 interval above zero. The 2023 validation season gave the same result (−0.00008). Individual momentum coefficients are
